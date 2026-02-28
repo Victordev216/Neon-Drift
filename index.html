@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEON DRIFT</title>
+    <style>
+        /* --- CSS: THE DOPE DESIGN --- */
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700&display=swap');
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050505;
+            font-family: 'Orbitron', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: white;
+        }
+
+        canvas {
+            background: radial-gradient(circle, #1a1a2e 0%, #000000 100%);
+            box-shadow: 0 0 50px rgba(0, 255, 255, 0.2);
+            border: 2px solid #333;
+        }
+
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+        }
+
+        h1 { margin: 0; font-size: 24px; text-shadow: 0 0 10px #0ff; }
+        p { margin: 5px 0; color: #aaa; font-size: 14px; }
+
+        #menu {
+            position: absolute;
+            text-align: center;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 40px;
+            border: 2px solid #0ff;
+            box-shadow: 0 0 20px #0ff;
+            display: block;
+        }
+
+        button {
+            background: transparent;
+            color: #0ff;
+            border: 2px solid #0ff;
+            padding: 15px 30px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 20px;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: 0.3s;
+            margin-top: 20px;
+        }
+
+        button:hover {
+            background: #0ff;
+            color: #000;
+            box-shadow: 0 0 20px #0ff;
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <h1 id="scoreDisplay">SCORE: 0</h1>
+        <p>WASD or ARROWS to Move</p>
+    </div>
+
+    <div id="menu">
+        <h1 id="menuTitle" style="font-size: 40px; color: #f0f; text-shadow: 0 0 20px #f0f;">NEON DRIFT</h1>
+        <p id="finalScore" class="hidden">Score: 0</p>
+        <button onclick="startGame()">START GAME</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        canvas.width = 600;
+        canvas.height = 800;
+
+        let gameRunning = false;
+        let score = 0;
+        let frameCount = 0;
+
+        const player = {
+            x: canvas.width / 2,
+            y: canvas.height - 100,
+            size: 20,
+            speed: 5,
+            color: '#0ff',
+            trail: []
+        };
+
+        let enemies = [];
+        let particles = [];
+
+        const keys = {};
+        window.addEventListener('keydown', e => keys[e.key] = true);
+        window.addEventListener('keyup', e => keys[e.key] = false);
+
+        function startGame() {
+            document.getElementById('menu').classList.add('hidden');
+            gameRunning = true;
+            score = 0;
+            enemies = [];
+            particles = [];
+            player.x = canvas.width / 2;
+            player.y = canvas.height - 100;
+            player.trail = [];
+            document.getElementById('scoreDisplay').innerText = "SCORE: 0";
+            gameLoop();
+        }
+
+        function gameOver() {
+            gameRunning = false;
+            document.getElementById('menu').classList.remove('hidden');
+            document.getElementById('menuTitle').innerText = "GAME OVER";
+            document.getElementById('finalScore').innerText = "Final Score: " + score;
+            document.getElementById('finalScore').classList.remove('hidden');
+        }
+
+        function spawnEnemy() {
+            const size = 20 + Math.random() * 20;
+            enemies.push({
+                x: Math.random() * (canvas.width - size),
+                y: -50,
+                size: size,
+                speed: 3 + Math.random() * 3 + (score * 0.01),
+                color: '#f0f'
+            });
+        }
+
+        function createExplosion(x, y, color) {
+            for(let i=0; i<15; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1,
+                    color: color
+                });
+            }
+        }
+
+        function update() {
+            if (!gameRunning) return;
+
+            if (keys['ArrowLeft'] || keys['a']) player.x -= player.speed;
+            if (keys['ArrowRight'] || keys['d']) player.x += player.speed;
+            if (keys['ArrowUp'] || keys['w']) player.y -= player.speed;
+            if (keys['ArrowDown'] || keys['s']) player.y += player.speed;
+
+            if (player.x < 0) player.x = 0;
+            if (player.x > canvas.width - player.size) player.x = canvas.width - player.size;
+            if (player.y < 0) player.y = 0;
+            if (player.y > canvas.height - player.size) player.y = canvas.height - player.size;
+
+            player.trail.push({x: player.x, y: player.y});
+            if (player.trail.length > 10) player.trail.shift();
+
+            if (frameCount % 40 === 0) spawnEnemy();
+
+            for (let i = 0; i < enemies.length; i++) {
+                let e = enemies[i];
+                e.y += e.speed;
+
+                if (player.x < e.x + e.size &&
+                    player.x + player.size > e.x &&
+                    player.y < e.y + e.size &&
+                    player.y + player.size > e.y) {
+                    
+                    createExplosion(player.x, player.y, '#0ff');
+                    gameOver();
+                }
+
+                if (e.y > canvas.height) {
+                    enemies.splice(i, 1);
+                    i--;
+                    score += 10;
+                    document.getElementById('scoreDisplay').innerText = "SCORE: " + score;
+                }
+            }
+
+            for (let i = 0; i < particles.length; i++) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.05;
+                if(p.life <= 0) {
+                    particles.splice(i, 1);
+                    i--;
+                }
+            }
+
+            frameCount++;
+        }
+
+        function draw() {
+            ctx.fillStyle = 'rgba(5, 5, 5, 0.3)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = '#222';
+            ctx.lineWidth = 1;
+            for(let i=0; i<canvas.width; i+=40) {
+                ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,canvas.height); ctx.stroke();
+            }
+
+            for(let i=0; i<player.trail.length; i++) {
+                let t = player.trail[i];
+                ctx.fillStyle = `rgba(0, 255, 255, ${i/10})`;
+                ctx.fillRect(t.x, t.y, player.size, player.size);
+            }
+
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#0ff';
+            ctx.fillStyle = player.color;
+            ctx.fillRect(player.x, player.y, player.size, player.size);
+
+            for (let e of enemies) {
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = '#f0f';
+                ctx.fillStyle = e.color;
+                ctx.fillRect(e.x, e.y, e.size, e.size);
+            }
+
+            for (let p of particles) {
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = p.color;
+                ctx.fillStyle = `rgba(255, 255, 255, ${p.life})`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 3, 0, Math.PI*2);
+                ctx.fill();
+            }
+            
+            ctx.shadowBlur = 0;
+        }
+
+        function gameLoop() {
+            if (gameRunning) {
+                update();
+                draw();
+                requestAnimationFrame(gameLoop);
+            }
+        }
+        
+        draw();
+    </script>
+</body>
+</html>
